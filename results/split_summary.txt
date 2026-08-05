@@ -1,0 +1,79 @@
+================================================================================
+Prepare Clean Train / Validation / Test Splits
+================================================================================
+Original rows: 76772
+Unique rows after deduplication: 30232
+Removed exact duplicate rows: 46540
+Unknown task rows (in deduplicated data): 0
+
+Deduplicated dataset task type counts:
+  3-class: 14048
+  7-class: 16184
+  unknown: 0
+
+--- Split sizes ---
+Train rows:      24185
+Validation rows: 3023
+Test rows:       3024
+
+--- Input overlap verification ---
+train ∩ validation: 0 (OK)
+train ∩ test:       0 (OK)
+validation ∩ test:  0 (OK)
+train + validation + test = 30232 == unique rows (30232) (OK)
+
+Train task type counts:
+  3-class: 11238
+  7-class: 12947
+  unknown: 0
+
+Train label distribution:
+  neutral                     8288 (34.27%)
+  moderately positive         4930 (20.38%)
+  positive                    2786 (11.52%)
+  moderately negative         2378 (9.83%)
+  mildly positive             2038 (8.43%)
+  negative                    1735 (7.17%)
+  mildly negative             1686 (6.97%)
+  strong negative              175 (0.72%)
+  strong positive              169 (0.70%)
+
+Validation task type counts:
+  3-class: 1404
+  7-class: 1619
+  unknown: 0
+
+Validation label distribution:
+  neutral                     1036 (34.27%)
+  moderately positive          616 (20.38%)
+  positive                     348 (11.51%)
+  moderately negative          297 (9.82%)
+  mildly positive              255 (8.44%)
+  negative                     217 (7.18%)
+  mildly negative              211 (6.98%)
+  strong negative               22 (0.73%)
+  strong positive               21 (0.69%)
+
+Test task type counts:
+  3-class: 1406
+  7-class: 1618
+  unknown: 0
+
+Test label distribution:
+  neutral                     1036 (34.26%)
+  moderately positive          617 (20.40%)
+  positive                     349 (11.54%)
+  moderately negative          297 (9.82%)
+  mildly positive              255 (8.43%)
+  negative                     217 (7.18%)
+  mildly negative              211 (6.98%)
+  strong positive               21 (0.69%)
+  strong negative               21 (0.69%)
+
+--- Saving splits to disk ---
+Saved train to:      data/splits_clean/train
+Saved validation to: data/splits_clean/validation
+Saved test to:       data/splits_clean/test
+
+================================================================================
+Done.

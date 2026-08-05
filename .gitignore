@@ -1,0 +1,57 @@
+# ===== 本專案不下載/不進 GitHub 的內容 =====
+# 這些東西只存在於 GPU server，本機不應該有，也絕對不上傳
+.venv/
+venv/
+data/
+models/
+checkpoints/
+logs/
+FinGPT_official/
+
+# Hugging Face / model cache
+.cache/
+**/huggingface_cache/
+**/hf_cache/
+
+# Llama / 大型模型權重檔
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.gguf
+
+# 憑證、金鑰、環境變數（絕對不能進版控）
+*.pem
+*.key
+id_rsa*
+*.env
+.env*
+secrets.*
+**/ssh_config
+
+# ===== Python 通用 =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# ===== Jupyter =====
+.ipynb_checkpoints/
+
+# ===== 虛擬環境（保險起見，涵蓋常見命名） =====
+env/
+ENV/
+
+# ===== 編輯器 / OS =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ===== Claude Code 本機設定（個人化，不共用） =====
+.claude/settings.local.json

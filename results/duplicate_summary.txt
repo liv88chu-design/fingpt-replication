@@ -1,0 +1,74 @@
+================================================================================
+Duplicate & Conflict Analysis
+================================================================================
+Total rows: 76772
+
+--- Exact row duplicates (instruction + input + output all match) ---
+Unique exact rows: 30232
+Exact duplicate rows: 46540
+
+--- Input-level duplicates (ignoring instruction/output) ---
+Unique inputs: 30232
+Repeated inputs (appear more than once): 14048
+Maximum number of repetitions for a single input: 84
+
+--- Task type distribution ---
+3-class rows: 60588
+7-class rows: 16184
+unknown rows: 0
+
+--- Cross-task label differences (not necessarily errors) ---
+Inputs with multiple output labels across all tasks: 0
+
+--- True within-task conflicting labels ---
+True within-task conflicting labels (same input, same task type, different output): 0
+3-class within-task conflicts: 0
+7-class within-task conflicts: 0
+unknown within-task conflicts: 0
+
+--- Examples: most repeated inputs (top 10) ---
+--------------------------------------------------------------------------------
+Repetitions: 84
+Input: Glencore sees Tripoli-based NOC as sole legal seller of Libyan oil
+Output label distribution: {'neutral': 84}
+--------------------------------------------------------------------------------
+Repetitions: 63
+Input: Randgold profit hit by poor gold price but dividend still increases
+Output label distribution: {'neutral': 63}
+--------------------------------------------------------------------------------
+Repetitions: 63
+Input: InterContinental Hotels first-quarter global room revenue lags estimates
+Output label distribution: {'negative': 63}
+--------------------------------------------------------------------------------
+Repetitions: 63
+Input: You know that back seat? Don't sit in it. - $TSLA -> Tesla recalls 2,700 Model X cars https://t.co/7J0Gwz89ZC
+Output label distribution: {'negative': 63}
+--------------------------------------------------------------------------------
+Repetitions: 63
+Input: $NVDA sideways
+Output label distribution: {'neutral': 63}
+--------------------------------------------------------------------------------
+Repetitions: 63
+Input: $AMZN Trailing 12 months operating cash flow rose 48% to $4.98 billion & free cash flow decreased 63% to $388 million http://stks.co/c06zG
+Output label distribution: {'neutral': 63}
+--------------------------------------------------------------------------------
+Repetitions: 63
+Input: Germanwings disaster will not affect image of budget air travel - easyJet
+Output label distribution: {'neutral': 63}
+--------------------------------------------------------------------------------
+Repetitions: 63
+Input: $WGO's BoD was right to reject the offer. That company is low because of the economy, not because of any type of mismanagement or anything.
+Output label distribution: {'neutral': 63}
+--------------------------------------------------------------------------------
+Repetitions: 42
+Input: #Tesla: Model X Recall Adds To Reliability Issues $TSLA https://t.co/jVXQ4DoXnP
+Output label distribution: {'negative': 42}
+--------------------------------------------------------------------------------
+Repetitions: 42
+Input: Double bottom with handle buy point of 29.51 $IP http://chart.ly/akvujxh
+Output label distribution: {'positive': 42}
+
+--- Examples: true within-task conflicting labels (up to 10) ---
+
+================================================================================
+Done.

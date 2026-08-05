@@ -1,0 +1,31 @@
+Total rows: 76772
+Columns: ['input', 'output', 'instruction']
+
+Label distribution:
+neutral                    29215 (38.05%)
+positive                   21588 (28.12%)
+negative                   11749 (15.30%)
+moderately positive         6163 (8.03%)
+moderately negative         2972 (3.87%)
+mildly positive             2548 (3.32%)
+mildly negative             2108 (2.75%)
+strong negative              218 (0.28%)
+strong positive              211 (0.27%)
+
+Duplicate check:
+Unique inputs: 30232
+Duplicate rows: 46540
+
+First 3 examples:
+--------------------------------------------------------------------------------
+Instruction: What is the sentiment of this news? Please choose an answer from {negative/neutral/positive}.
+Input: Teollisuuden Voima Oyj , the Finnish utility known as TVO , said it shortlisted Mitsubishi Heavy s EU-APWR model along with reactors from Areva , Toshiba Corp. , GE Hitachi Nuclear Energy and Korea Hydro & Nuclear Power Co. .
+Output: neutral
+--------------------------------------------------------------------------------
+Instruction: What is the sentiment of this news? Please choose an answer from {negative/neutral/positive}.
+Input: Sanofi poaches AstraZeneca scientist as new research head
+Output: neutral
+--------------------------------------------------------------------------------
+Instruction: What is the sentiment of this news? Please choose an answer from {strong negative/moderately negative/mildly negative/neutral/mildly positive/moderately positive/strong positive}.
+Input: Starbucks says the workers violated safety policies while workers said they'd never heard of the policy before and are alleging retaliation.
+Output: moderately negative
