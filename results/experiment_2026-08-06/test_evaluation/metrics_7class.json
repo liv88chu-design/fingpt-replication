@@ -1,0 +1,63 @@
+{
+  "task": "7class",
+  "labels": [
+    "strong negative",
+    "moderately negative",
+    "mildly negative",
+    "neutral",
+    "mildly positive",
+    "moderately positive",
+    "strong positive"
+  ],
+  "total_examples": 1618,
+  "invalid_predictions": 0,
+  "accuracy": 0.6396786155747837,
+  "macro_precision": 0.42505044168698547,
+  "macro_recall": 0.4140300974277377,
+  "macro_f1": 0.4111042550223771,
+  "weighted_f1": 0.6097289205029389,
+  "per_class": {
+    "strong negative": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 21
+    },
+    "moderately negative": {
+      "precision": 0.6575342465753424,
+      "recall": 0.8080808080808081,
+      "f1": 0.7250755287009063,
+      "support": 297
+    },
+    "mildly negative": {
+      "precision": 0.543859649122807,
+      "recall": 0.44075829383886256,
+      "f1": 0.4869109947643979,
+      "support": 211
+    },
+    "neutral": {
+      "precision": 0.611764705882353,
+      "recall": 0.5306122448979592,
+      "f1": 0.5683060109289617,
+      "support": 196
+    },
+    "mildly positive": {
+      "precision": 0.4744525547445255,
+      "recall": 0.2549019607843137,
+      "f1": 0.33163265306122447,
+      "support": 255
+    },
+    "moderately positive": {
+      "precision": 0.687741935483871,
+      "recall": 0.8638573743922204,
+      "f1": 0.7658045977011494,
+      "support": 617
+    },
+    "strong positive": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 21
+    }
+  }
+}

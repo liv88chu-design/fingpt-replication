@@ -1,9 +1,9 @@
 === Date ===
-公曆 20廿六年 八月 五日 週三 十六時十八分十二秒
+Wednesday, August 5, 2026, 16:18:12
 
 === Python ===
 Python 3.10.12
-/home/oliviachu/projects/fingpt-replication/.venv/bin/python
+/home/<user>/projects/fingpt-replication/.venv/bin/python
 
 === Package versions ===
 torch: 2.11.0+cu128

@@ -1,0 +1,35 @@
+{
+  "task": "3class",
+  "labels": [
+    "negative",
+    "neutral",
+    "positive"
+  ],
+  "total_examples": 1406,
+  "invalid_predictions": 0,
+  "accuracy": 0.9011379800853485,
+  "macro_precision": 0.8798420364744272,
+  "macro_recall": 0.904122597370587,
+  "macro_f1": 0.890761484915,
+  "weighted_f1": 0.901878190785538,
+  "per_class": {
+    "negative": {
+      "precision": 0.8622222222222222,
+      "recall": 0.8940092165898618,
+      "f1": 0.8778280542986425,
+      "support": 217
+    },
+    "neutral": {
+      "precision": 0.946969696969697,
+      "recall": 0.8928571428571429,
+      "f1": 0.9191176470588235,
+      "support": 840
+    },
+    "positive": {
+      "precision": 0.8303341902313625,
+      "recall": 0.9255014326647565,
+      "f1": 0.8753387533875339,
+      "support": 349
+    }
+  }
+}
