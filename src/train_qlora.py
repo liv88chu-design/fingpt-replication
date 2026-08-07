@@ -554,7 +554,6 @@ def create_training_arguments(
 
     kwargs: dict[str, Any] = {
         "output_dir": output_dir,
-        "overwrite_output_dir": False,
         "num_train_epochs": args.num_train_epochs,
         "per_device_train_batch_size": (
             args.per_device_train_batch_size
@@ -589,7 +588,6 @@ def create_training_arguments(
         "seed": args.seed,
         "data_seed": args.seed,
         "dataloader_num_workers": 2,
-        "save_safetensors": True,
     }
 
     if smoke_test:
@@ -598,6 +596,14 @@ def create_training_arguments(
     parameters = inspect.signature(
         TrainingArguments.__init__
     ).parameters
+
+    # Some transformers versions no longer accept overwrite_output_dir.
+    if "overwrite_output_dir" in parameters:
+        kwargs["overwrite_output_dir"] = False
+
+    # Some transformers versions no longer accept save_safetensors.
+    if "save_safetensors" in parameters:
+        kwargs["save_safetensors"] = True
 
     # Transformers 5 uses eval_strategy. Older versions may use
     # evaluation_strategy.

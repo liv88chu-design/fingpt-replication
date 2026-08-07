@@ -1,5 +1,6 @@
-# ===== 本專案不下載/不進 GitHub 的內容 =====
-# 這些東西只存在於 GPU server，本機不應該有，也絕對不上傳
+# ===== Content this project does not download or push to GitHub =====
+# These items only exist on the GPU server; they should never be on this
+# machine either, and must never be uploaded.
 .venv/
 venv/
 data/
@@ -13,14 +14,14 @@ FinGPT_official/
 **/huggingface_cache/
 **/hf_cache/
 
-# Llama / 大型模型權重檔
+# Llama / large model weight files
 *.bin
 *.pt
 *.pth
 *.safetensors
 *.gguf
 
-# 憑證、金鑰、環境變數（絕對不能進版控）
+# Credentials, keys, environment variables (must never go into version control)
 *.pem
 *.key
 id_rsa*
@@ -29,7 +30,7 @@ id_rsa*
 secrets.*
 **/ssh_config
 
-# ===== Python 通用 =====
+# ===== Python (general) =====
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -43,15 +44,25 @@ dist/
 # ===== Jupyter =====
 .ipynb_checkpoints/
 
-# ===== 虛擬環境（保險起見，涵蓋常見命名） =====
+# ===== Virtual environments (extra common names, just in case) =====
 env/
 ENV/
 
-# ===== 編輯器 / OS =====
+# ===== Editor / OS =====
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 
-# ===== Claude Code 本機設定（個人化，不共用） =====
-.claude/settings.local.json
+# Additional local and model artifacts
+*.tar.gz
+*.tar.gz.sha256
+
+# Claude Code local configuration (covers settings.local.json too)
+.claude/
+
+# Experiment artifacts not published
+results/experiment_2026-08-06/full_training.log
+results/experiment_2026-08-06/src/
+results/experiment_2026-08-06/test_evaluation/predictions.csv
+results/experiment_2026-08-06/test_evaluation/run.log

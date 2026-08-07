@@ -1,29 +1,32 @@
 """
 check_duplicates.py
 
-分析 FinGPT sentiment dataset 的重複與標籤衝突情形。
+Analyzes duplicate rows and label conflicts in the FinGPT sentiment dataset.
 
-用途：
+Usage:
     python src/check_duplicates.py
 
-建議在 server 上執行，並用 tee 把輸出同時存成檔案：
+It is recommended to run this on the server and use tee to save the output
+to a file at the same time:
     python src/check_duplicates.py | tee results/duplicate_summary.txt
 
-這份 dataset 同時包含兩種任務：
-    - 3-class：negative / neutral / positive
-    - 7-class：strong negative / moderately negative / mildly negative /
+This dataset contains two tasks at the same time:
+    - 3-class: negative / neutral / positive
+    - 7-class: strong negative / moderately negative / mildly negative /
                neutral / mildly positive / moderately positive / strong positive
-同一個 input 在 3-class 任務被標 positive、在 7-class 任務被標
-moderately positive，這是合理的、不算真正的標籤衝突。
-因此本程式把「跨任務標籤不同」與「同一任務內標籤不同（真正衝突）」分開統計。
+The same input can be labeled positive under the 3-class task and moderately
+positive under the 7-class task. That is expected and is not a real label
+conflict. This script therefore counts "different labels across tasks"
+separately from "different labels within the same task" (a true conflict).
 
-輸出內容：
+Output includes:
     - total rows / unique exact rows / exact duplicate rows
     - unique inputs / repeated inputs / maximum repetitions
     - 3-class rows / 7-class rows / unknown rows
-    - inputs with multiple output labels across all tasks（跨任務，不代表錯誤）
-    - true within-task conflicting labels（同 input + 同 task type，但 output 不同，才是真衝突）
-    - 3-class / 7-class / unknown within-task conflicts 的細分
+    - inputs with multiple output labels across all tasks (cross-task, not an error)
+    - true within-task conflicting labels (same input + same task type, but
+      different output; this is the real conflict)
+    - breakdown of 3-class / 7-class / unknown within-task conflicts
     - examples of the most repeated inputs
     - examples of true within-task conflicting labels
 """
@@ -33,8 +36,8 @@ from collections import Counter, defaultdict
 from datasets import load_from_disk
 
 DATA_PATH = "data/fingpt-sentiment-train"
-TOP_N_REPEATED = 10       # 印出最重複的 input 範例數量
-TOP_N_CONFLICTS = 10      # 印出的 true within-task conflict 範例數量
+TOP_N_REPEATED = 10       # Number of most-repeated input examples to print
+TOP_N_CONFLICTS = 10      # Number of true within-task conflict examples to print
 
 SEVEN_CLASS_MARKERS = [
     "strong negative",
@@ -47,7 +50,7 @@ SEVEN_CLASS_MARKERS = [
 
 
 def get_task_type(instruction: str) -> str:
-    """依 instruction 文字判斷這一列屬於 3-class 還是 7-class 任務。"""
+    """Determine whether this row belongs to the 3-class or 7-class task, based on the instruction text."""
     instr = str(instruction).strip().lower()
 
     if any(marker in instr for marker in SEVEN_CLASS_MARKERS):
@@ -65,7 +68,8 @@ def main():
 
     instructions = [str(x).strip() for x in dataset["instruction"]]
     inputs = [str(x).strip() for x in dataset["input"]]
-    # output 統一小寫、去空白，避免大小寫/空格造成假的標籤差異
+    # Normalize output to lowercase and strip whitespace, so that casing or
+    # spacing differences don't create false label mismatches.
     outputs = [str(x).strip().lower() for x in dataset["output"]]
     task_types = [get_task_type(instr) for instr in instructions]
 
@@ -74,7 +78,8 @@ def main():
     print("=" * 80)
     print(f"Total rows: {total_rows}")
 
-    # ---- exact row duplicates：instruction + input + output 三欄完全相同才算 ----
+    # ---- exact row duplicates: counted only when instruction + input +
+    # output are all identical ----
     exact_rows = list(zip(instructions, inputs, outputs))
     exact_row_counter = Counter(exact_rows)
     unique_exact_rows = len(exact_row_counter)
@@ -84,7 +89,7 @@ def main():
     print(f"Unique exact rows: {unique_exact_rows}")
     print(f"Exact duplicate rows: {exact_duplicate_rows}")
 
-    # ---- input-level duplicates：只看 input 欄位 ----
+    # ---- input-level duplicates: looks only at the input column ----
     input_counter = Counter(inputs)
     unique_inputs = len(input_counter)
     repeated_inputs = sum(1 for c in input_counter.values() if c > 1)
@@ -95,14 +100,14 @@ def main():
     print(f"Repeated inputs (appear more than once): {repeated_inputs}")
     print(f"Maximum number of repetitions for a single input: {max_repetitions}")
 
-    # ---- task type 分佈 ----
+    # ---- task type distribution ----
     task_type_counter = Counter(task_types)
     print("\n--- Task type distribution ---")
     print(f"3-class rows: {task_type_counter['3-class']}")
     print(f"7-class rows: {task_type_counter['7-class']}")
     print(f"unknown rows: {task_type_counter['unknown']}")
 
-    # ---- 跨任務：同一個 input，不管 task type，output 是否不同 ----
+    # ---- Cross-task: same input, regardless of task type, does output differ ----
     input_to_outputs_all_tasks = defaultdict(set)
     for inp, out in zip(inputs, outputs):
         input_to_outputs_all_tasks[inp].add(out)
@@ -117,7 +122,7 @@ def main():
         f"{len(multi_label_inputs_all_tasks)}"
     )
 
-    # ---- 同任務內：(input, task_type) 分組，這才是真正的衝突 ----
+    # ---- Within the same task: group by (input, task_type) - this is the real conflict ----
     group_to_outputs = defaultdict(list)   # (input, task_type) -> [output, output, ...]
     group_to_rows = defaultdict(list)      # (input, task_type) -> [(instruction, output), ...]
     for instr, inp, out, task_type in zip(instructions, inputs, outputs, task_types):
@@ -129,7 +134,7 @@ def main():
         key: outs for key, outs in group_to_outputs.items() if len(set(outs)) > 1
     }
 
-    # 依 task type 細分真衝突數量
+    # Break down true conflict counts by task type
     true_conflicts_by_task = Counter(task_type for (_, task_type) in true_conflicts.keys())
 
     print("\n--- True within-task conflicting labels ---")
@@ -141,7 +146,7 @@ def main():
     print(f"7-class within-task conflicts: {true_conflicts_by_task['7-class']}")
     print(f"unknown within-task conflicts: {true_conflicts_by_task['unknown']}")
 
-    # ---- 範例：最重複的 input ----
+    # ---- Examples: most repeated inputs ----
     print(f"\n--- Examples: most repeated inputs (top {TOP_N_REPEATED}) ---")
     for inp, count in input_counter.most_common(TOP_N_REPEATED):
         print("-" * 80)
@@ -150,7 +155,7 @@ def main():
         label_counts = Counter(o for i, o in zip(inputs, outputs) if i == inp)
         print(f"Output label distribution: {dict(label_counts)}")
 
-    # ---- 範例：真正的 within-task 標籤衝突 ----
+    # ---- Examples: true within-task label conflicts ----
     print(f"\n--- Examples: true within-task conflicting labels (up to {TOP_N_CONFLICTS}) ---")
     for (inp, task_type), outs in list(true_conflicts.items())[:TOP_N_CONFLICTS]:
         print("-" * 80)
