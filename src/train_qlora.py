@@ -31,6 +31,7 @@ import json
 import math
 import os
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,13 @@ from transformers import (
     TrainingArguments,
     set_seed,
 )
+
+# check_duplicates.py lives in the same src/ directory. Running this file as
+# `python src/train_qlora.py` puts src/ on sys.path, so this direct import
+# works (the same pattern prepare_splits.py uses). Reusing get_task_type()
+# guarantees the train-time 3-class / 7-class split matches how the data
+# splits themselves were built.
+from check_duplicates import get_task_type
 
 
 REQUIRED_COLUMNS = {"instruction", "input", "output"}
@@ -89,6 +97,61 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--weight-decay", type=float, default=0.01)
     parser.add_argument("--warmup-ratio", type=float, default=0.03)
+
+    # Class-weighted loss (for the imbalanced 7-class task ONLY).
+    #
+    # The dataset mixes two tasks: a 3-class task {negative, neutral, positive}
+    # and a 7-class task {strong/moderately/mildly negative, neutral,
+    # mildly/moderately/strong positive}. The string "neutral" is shared by
+    # both. Weighting here targets the 7-class imbalance only:
+    #   - Class weights are computed from 7-class training examples ONLY
+    #     (task detected via get_task_type on the instruction), so the shared
+    #     "neutral" weight reflects the 7-class neutral count, not the mixed
+    #     count.
+    #   - Only 7-class examples are re-weighted; every 3-class (and unknown)
+    #     example keeps weight 1.0, preserving 3-class behavior.
+    #
+    # When --class-weight-scheme is not "none", each 7-class example's answer
+    # loss is scaled by its per-label weight so rare classes (e.g. strong
+    # negative / strong positive, ~1.3% of the 7-class train set) contribute
+    # more gradient. Weights are normalized so the 7-class sample-weighted mean
+    # weight is 1.0 (keeping the overall loss scale, and therefore the effective
+    # learning rate, comparable to the unweighted run). Both train and
+    # validation get the weights, so eval_loss becomes a *weighted* eval loss
+    # and is NOT directly comparable to an unweighted (scheme="none") run's
+    # eval_loss.
+    parser.add_argument(
+        "--class-weight-scheme",
+        choices=["none", "inverse", "inverse_sqrt", "effective"],
+        default="none",
+        help=(
+            "Per-label loss weighting scheme. 'none' reproduces the unweighted "
+            "run exactly. 'inverse' = 1/count (aggressive), 'inverse_sqrt' = "
+            "1/sqrt(count) (mild), 'effective' = Cui et al. effective number of "
+            "samples (smooth, tuned by --class-weight-beta)."
+        ),
+    )
+    parser.add_argument(
+        "--class-weight-beta",
+        type=float,
+        default=0.9999,
+        help=(
+            "Beta for the 'effective' scheme (Cui et al. 2019). Closer to 1.0 "
+            "gives more aggressive up-weighting of rare classes. Ignored by "
+            "other schemes."
+        ),
+    )
+    parser.add_argument(
+        "--class-weight-cap",
+        type=float,
+        default=10.0,
+        help=(
+            "Maximum allowed ratio between the largest and smallest per-label "
+            "weight, applied before normalization. Caps how strongly the "
+            "rarest class can be up-weighted (stability guard). Use <= 0 to "
+            "disable the cap."
+        ),
+    )
 
     parser.add_argument(
         "--per-device-train-batch-size",
@@ -215,6 +278,63 @@ def load_clean_datasets(
     return train_dataset, validation_dataset
 
 
+def compute_class_weights(
+    labels: list[str],
+    scheme: str,
+    beta: float,
+    cap: float,
+) -> dict[str, float]:
+    """
+    Compute per-label loss weights from a list of training labels.
+
+    Steps:
+    1. Count each label.
+    2. Compute a raw weight per label according to `scheme`.
+    3. Optionally cap the max/min raw-weight ratio at `cap` (stability guard).
+    4. Normalize so the sample-weighted mean weight equals 1.0, which keeps the
+       overall loss scale (and effective learning rate) comparable to the
+       unweighted run.
+
+    Returns a {label: weight} mapping. Labels are lower-cased and stripped to
+    match how answers are normalized during tokenization.
+    """
+
+    normalized = [str(label).strip().lower() for label in labels]
+    counts = Counter(normalized)
+
+    if not counts:
+        raise ValueError("Cannot compute class weights from an empty label list.")
+
+    if scheme == "inverse":
+        raw = {label: 1.0 / count for label, count in counts.items()}
+    elif scheme == "inverse_sqrt":
+        raw = {label: 1.0 / math.sqrt(count) for label, count in counts.items()}
+    elif scheme == "effective":
+        if not (0.0 < beta < 1.0):
+            raise ValueError("--class-weight-beta must be in the open interval (0, 1).")
+        # Effective number of samples: (1 - beta^n) / (1 - beta); weight is its
+        # reciprocal so rarer classes get larger weights.
+        raw = {
+            label: (1.0 - beta) / (1.0 - beta**count)
+            for label, count in counts.items()
+        }
+    else:
+        raise ValueError(f"Unknown class-weight scheme: {scheme!r}")
+
+    # Cap the dynamic range: clip large weights to (min_weight * cap).
+    if cap and cap > 0:
+        min_weight = min(raw.values())
+        ceiling = min_weight * cap
+        raw = {label: min(weight, ceiling) for label, weight in raw.items()}
+
+    # Normalize so the sample-weighted mean weight is 1.0.
+    total = len(normalized)
+    weighted_sum = sum(counts[label] * weight for label, weight in raw.items())
+    scale = total / weighted_sum
+
+    return {label: weight * scale for label, weight in raw.items()}
+
+
 def build_prompt(example: dict[str, Any]) -> str:
     """Create the FinGPT-style prompt without the answer."""
 
@@ -286,12 +406,21 @@ def tokenize_dataset(
     tokenizer: Any,
     max_length: int,
     description: str,
+    label_weights: dict[str, float] | None = None,
 ) -> Dataset:
     """
     Tokenize prompts and answers.
 
     Prompt tokens receive label -100, so the model loss is calculated only
     for the answer tokens.
+
+    If `label_weights` is provided, each tokenized example gains a scalar
+    "weight" field. `label_weights` maps 7-class labels to weights, so the
+    weight is applied only to 7-class examples (task detected from the
+    instruction via get_task_type); 3-class and unknown-task examples always
+    get weight 1.0, preserving their unweighted behavior. Any 7-class label
+    absent from the mapping also defaults to 1.0. The weight is consumed by
+    WeightedTrainer.compute_loss.
     """
 
     if max_length < 32:
@@ -342,11 +471,23 @@ def tokenize_dataset(
         ):
             raise RuntimeError("Tokenized feature lengths do not match.")
 
-        return {
+        features: dict[str, Any] = {
             "input_ids": input_ids,
             "attention_mask": attention_mask,
             "labels": labels,
         }
+
+        if label_weights is not None:
+            # Class weights apply to the 7-class task only. 3-class (and any
+            # unknown-task) examples keep weight 1.0 so their loss contribution
+            # is unchanged. Task type comes from the same get_task_type() used
+            # to build the data splits.
+            if get_task_type(example["instruction"]) == "7-class":
+                features["weight"] = float(label_weights.get(answer, 1.0))
+            else:
+                features["weight"] = 1.0
+
+        return features
 
     return dataset.map(
         tokenize_example,
@@ -391,6 +532,8 @@ class CausalLMCollator:
         batch_input_ids: list[list[int]] = []
         batch_attention_masks: list[list[int]] = []
         batch_labels: list[list[int]] = []
+        batch_weights: list[float] = []
+        has_weights = all("weight" in feature for feature in features)
 
         for feature in features:
             input_ids = list(feature["input_ids"])
@@ -407,7 +550,10 @@ class CausalLMCollator:
             batch_attention_masks.append(attention_mask)
             batch_labels.append(labels)
 
-        return {
+            if has_weights:
+                batch_weights.append(float(feature["weight"]))
+
+        batch = {
             "input_ids": torch.tensor(
                 batch_input_ids,
                 dtype=torch.long,
@@ -421,6 +567,68 @@ class CausalLMCollator:
                 dtype=torch.long,
             ),
         }
+
+        if has_weights:
+            batch["weight"] = torch.tensor(batch_weights, dtype=torch.float)
+
+        return batch
+
+
+class WeightedTrainer(Trainer):
+    """
+    Trainer that applies per-example class weights to the causal-LM loss.
+
+    Each batch item carries a scalar "weight" (added during tokenization). The
+    loss for an example is its mean cross-entropy over answer tokens (prompt and
+    padding tokens are masked with -100), scaled by that weight; the batch loss
+    is the mean of the weighted per-example losses.
+
+    Gradient-accumulation normalization follows the transformers>=4.46 / 5.x
+    convention: when `num_items_in_batch` is provided, `training_step` does NOT
+    divide the returned loss by `gradient_accumulation_steps`, so this method
+    divides it here; when it is None (e.g. during evaluation), no division is
+    applied and the true mean loss is returned.
+    """
+
+    def compute_loss(
+        self,
+        model: Any,
+        inputs: dict[str, torch.Tensor],
+        return_outputs: bool = False,
+        num_items_in_batch: int | None = None,
+    ) -> Any:
+        weights = inputs.pop("weight", None)
+        labels = inputs.pop("labels")
+
+        outputs = model(**inputs)
+        logits = outputs.logits
+
+        # Shift so token t predicts token t+1 (standard causal-LM alignment).
+        shift_logits = logits[..., :-1, :].contiguous()
+        shift_labels = labels[..., 1:].contiguous()
+
+        vocab_size = shift_logits.size(-1)
+        token_loss = torch.nn.functional.cross_entropy(
+            shift_logits.view(-1, vocab_size).float(),
+            shift_labels.view(-1),
+            ignore_index=-100,
+            reduction="none",
+        ).view(shift_labels.size())
+
+        valid = (shift_labels != -100).to(token_loss.dtype)
+        tokens_per_example = valid.sum(dim=1).clamp(min=1.0)
+        per_example_loss = (token_loss * valid).sum(dim=1) / tokens_per_example
+
+        if weights is not None:
+            weights = weights.to(per_example_loss.dtype)
+            loss = (per_example_loss * weights).mean()
+        else:
+            loss = per_example_loss.mean()
+
+        if num_items_in_batch is not None:
+            loss = loss / self.args.gradient_accumulation_steps
+
+        return (loss, outputs) if return_outputs else loss
 
 
 def create_tokenizer(args: argparse.Namespace) -> Any:
@@ -628,8 +836,16 @@ def create_trainer(
     training_args: TrainingArguments,
     train_dataset: Dataset,
     validation_dataset: Dataset,
+    use_weighted_loss: bool = False,
 ) -> Trainer:
-    """Create a Trainer compatible with current or older APIs."""
+    """Create a Trainer compatible with current or older APIs.
+
+    When `use_weighted_loss` is True, a WeightedTrainer is used so per-example
+    class weights are applied to the loss; otherwise the stock Trainer is used
+    (byte-for-byte identical behavior to an unweighted run).
+    """
+
+    trainer_class = WeightedTrainer if use_weighted_loss else Trainer
 
     trainer_kwargs: dict[str, Any] = {
         "model": model,
@@ -640,7 +856,7 @@ def create_trainer(
     }
 
     trainer_parameters = inspect.signature(
-        Trainer.__init__
+        trainer_class.__init__
     ).parameters
 
     if "processing_class" in trainer_parameters:
@@ -648,7 +864,7 @@ def create_trainer(
     elif "tokenizer" in trainer_parameters:
         trainer_kwargs["tokenizer"] = tokenizer
 
-    return Trainer(**trainer_kwargs)
+    return trainer_class(**trainer_kwargs)
 
 
 def save_run_configuration(
@@ -714,6 +930,76 @@ def main() -> None:
 
     save_run_configuration(args, output_dir)
 
+    use_weighted_loss = args.class_weight_scheme != "none"
+    label_weights: dict[str, float] | None = None
+
+    if use_weighted_loss:
+        # Weights come from 7-class training examples ONLY, so the shared
+        # "neutral" label is counted under the 7-class task rather than mixed
+        # with 3-class neutral examples.
+        train_task_types = [
+            get_task_type(instruction)
+            for instruction in train_dataset["instruction"]
+        ]
+        seven_class_labels = [
+            str(output).strip().lower()
+            for output, task_type in zip(
+                train_dataset["output"], train_task_types
+            )
+            if task_type == "7-class"
+        ]
+
+        if not seven_class_labels:
+            raise ValueError(
+                "Class-weighted loss was requested, but the train split "
+                "contains no 7-class examples."
+            )
+
+        seven_class_counts = dict(
+            sorted(
+                Counter(seven_class_labels).items(),
+                key=lambda item: item[1],
+                reverse=True,
+            )
+        )
+
+        label_weights = compute_class_weights(
+            labels=seven_class_labels,
+            scheme=args.class_weight_scheme,
+            beta=args.class_weight_beta,
+            cap=args.class_weight_cap,
+        )
+
+        weights_path = output_dir / "class_weights.json"
+        with weights_path.open("w", encoding="utf-8") as file:
+            json.dump(
+                {
+                    "scheme": args.class_weight_scheme,
+                    "beta": args.class_weight_beta,
+                    "cap": args.class_weight_cap,
+                    "task_scope": "7-class",
+                    "seven_class_train_counts": seven_class_counts,
+                    "weights": label_weights,
+                },
+                file,
+                indent=2,
+                ensure_ascii=False,
+            )
+
+        print(
+            f"Class-weighted loss enabled (scheme={args.class_weight_scheme}, "
+            "7-class only; 3-class examples keep weight 1.0)."
+        )
+        print(f"7-class train examples: {len(seven_class_labels)}")
+        print("7-class train counts and weights:")
+        for label, count in seven_class_counts.items():
+            print(
+                f"  {label:<24} count={count:<6} "
+                f"weight={label_weights[label]:.4f}"
+            )
+        print(f"Saved class weights: {weights_path}")
+        print()
+
     tokenizer = create_tokenizer(args)
 
     tokenized_train = tokenize_dataset(
@@ -721,6 +1007,7 @@ def main() -> None:
         tokenizer,
         args.max_length,
         "Tokenizing train split",
+        label_weights=label_weights,
     )
 
     tokenized_validation = tokenize_dataset(
@@ -728,6 +1015,7 @@ def main() -> None:
         tokenizer,
         args.max_length,
         "Tokenizing validation split",
+        label_weights=label_weights,
     )
 
     print()
@@ -758,6 +1046,7 @@ def main() -> None:
         training_args=training_args,
         train_dataset=tokenized_train,
         validation_dataset=tokenized_validation,
+        use_weighted_loss=use_weighted_loss,
     )
 
     print()
