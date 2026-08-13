@@ -576,18 +576,37 @@ class CausalLMCollator:
 
 class WeightedTrainer(Trainer):
     """
-    Trainer that applies per-example class weights to the causal-LM loss.
+    Trainer that adds per-class weights to the stock causal-LM loss WITHOUT
+    changing its aggregation, so the only difference from the baseline
+    (scheme="none") run is the class weighting itself.
 
-    Each batch item carries a scalar "weight" (added during tokenization). The
-    loss for an example is its mean cross-entropy over answer tokens (prompt and
-    padding tokens are masked with -100), scaled by that weight; the batch loss
-    is the mean of the weighted per-example losses.
+    The reduction mirrors transformers 5.14.1's ForCausalLMLoss /
+    fixed_cross_entropy exactly:
 
-    Gradient-accumulation normalization follows the transformers>=4.46 / 5.x
-    convention: when `num_items_in_batch` is provided, `training_step` does NOT
-    divide the returned loss by `gradient_accumulation_steps`, so this method
-    divides it here; when it is None (e.g. during evaluation), no division is
-    applied and the true mean loss is returned.
+    - Per-token, unreduced, shifted cross-entropy is computed. Prompt and
+      padding tokens carry label -100, contribute exactly 0, and are excluded
+      from the token counts.
+    - Each example's scalar class weight is broadcast across that example's
+      answer tokens and multiplied into the token losses.
+    - Normalization follows Trainer.training_step's gradient-accumulation
+      contract in this version:
+
+          if (not self.model_accepts_loss_kwargs or num_items_in_batch is None)
+                  and self.compute_loss_func is None:
+              loss = loss / self.current_gradient_accumulation_steps
+
+      We do not set compute_loss_func, so:
+        * When `num_items_in_batch` is provided (the models-accept-loss-kwargs
+          path used during training), training_step does NOT divide by the
+          gradient-accumulation steps, so we return SUM(token losses) /
+          num_items_in_batch (matching fixed_cross_entropy's reduction="sum"
+          branch).
+        * Otherwise (e.g. evaluation), we return the MEAN over valid answer
+          tokens (matching reduction="mean"); training_step performs any
+          gradient-accumulation division in that path.
+
+    With every weight equal to 1.0 this reproduces the stock causal-LM loss
+    numerically: identical per-token terms and identical denominator.
     """
 
     def compute_loss(
@@ -595,38 +614,48 @@ class WeightedTrainer(Trainer):
         model: Any,
         inputs: dict[str, torch.Tensor],
         return_outputs: bool = False,
-        num_items_in_batch: int | None = None,
+        num_items_in_batch: torch.Tensor | int | None = None,
     ) -> Any:
         weights = inputs.pop("weight", None)
         labels = inputs.pop("labels")
 
         outputs = model(**inputs)
-        logits = outputs.logits
+        # Upcast logits to fp32 before the loss, matching ForCausalLMLoss.
+        logits = outputs.logits.float()
 
-        # Shift so token t predicts token t+1 (standard causal-LM alignment).
+        # Shift so position t predicts token t+1 (standard causal-LM alignment).
         shift_logits = logits[..., :-1, :].contiguous()
-        shift_labels = labels[..., 1:].contiguous()
+        shift_labels = labels[..., 1:].contiguous().to(shift_logits.device)
 
-        vocab_size = shift_logits.size(-1)
+        batch_size, answer_positions, vocab_size = shift_logits.shape
+
+        # Unreduced per-token cross-entropy; -100 positions contribute exactly 0.
         token_loss = torch.nn.functional.cross_entropy(
-            shift_logits.view(-1, vocab_size).float(),
+            shift_logits.view(-1, vocab_size),
             shift_labels.view(-1),
             ignore_index=-100,
             reduction="none",
-        ).view(shift_labels.size())
-
-        valid = (shift_labels != -100).to(token_loss.dtype)
-        tokens_per_example = valid.sum(dim=1).clamp(min=1.0)
-        per_example_loss = (token_loss * valid).sum(dim=1) / tokens_per_example
+        ).view(batch_size, answer_positions)
 
         if weights is not None:
-            weights = weights.to(per_example_loss.dtype)
-            loss = (per_example_loss * weights).mean()
-        else:
-            loss = per_example_loss.mean()
+            # Broadcast each example's scalar class weight across its answer
+            # tokens, then scale the per-token losses.
+            weights = weights.to(token_loss.dtype).view(batch_size, 1)
+            token_loss = token_loss * weights
 
         if num_items_in_batch is not None:
-            loss = loss / self.args.gradient_accumulation_steps
+            # Sum of (weighted) token losses divided by the number of answer
+            # tokens in the gradient-accumulation window. training_step does NOT
+            # divide this by the gradient-accumulation steps.
+            denominator = num_items_in_batch
+            if torch.is_tensor(denominator):
+                denominator = denominator.to(token_loss.device)
+            loss = token_loss.sum() / denominator
+        else:
+            # Mean over valid answer tokens (reduction="mean" equivalent);
+            # training_step applies the gradient-accumulation division here.
+            valid_tokens = (shift_labels != -100).sum().clamp(min=1)
+            loss = token_loss.sum() / valid_tokens
 
         return (loss, outputs) if return_outputs else loss
 
