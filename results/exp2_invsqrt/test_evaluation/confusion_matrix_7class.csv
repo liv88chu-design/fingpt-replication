@@ -1,0 +1,8 @@
+true,strong negative,moderately negative,mildly negative,neutral,mildly positive,moderately positive,strong positive,invalid
+strong negative,0,13,1,3,2,2,0,0
+moderately negative,3,230,51,6,4,3,0,0
+mildly negative,1,89,101,5,9,6,0,0
+neutral,2,4,13,115,22,39,1,0
+mildly positive,4,2,14,42,71,119,3,0
+moderately positive,0,8,10,51,65,473,10,0
+strong positive,0,0,0,1,1,15,4,0

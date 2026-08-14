@@ -1,0 +1,16 @@
+{
+  "model_id": "meta-llama/Llama-2-7b-chat-hf",
+  "adapter_path": "checkpoints/llama2_7b_qlora_clean/final_adapter",
+  "test_path": "data/splits_clean/test",
+  "max_length": 512,
+  "max_new_tokens": 8,
+  "batch_size": 8,
+  "limit": null,
+  "total_examples": 3024,
+  "generation_seconds": 85.16355976002524,
+  "seconds_per_example": 0.028162552830696175,
+  "peak_gpu_memory_allocated_gib": 5.143294811248779,
+  "peak_gpu_memory_reserved_gib": 5.9765625,
+  "cuda_device_index": 0,
+  "cuda_device_name": "NVIDIA GeForce RTX 5090"
+}

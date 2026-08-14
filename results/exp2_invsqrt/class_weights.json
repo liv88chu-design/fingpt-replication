@@ -1,0 +1,24 @@
+{
+  "scheme": "inverse_sqrt",
+  "beta": 0.9999,
+  "cap": 10.0,
+  "task_scope": "7-class",
+  "seven_class_train_counts": {
+    "moderately positive": 4930,
+    "moderately negative": 2378,
+    "mildly positive": 2038,
+    "mildly negative": 1686,
+    "neutral": 1571,
+    "strong negative": 175,
+    "strong positive": 169
+  },
+  "weights": {
+    "neutral": 1.2051306697140407,
+    "moderately positive": 0.6802973386040856,
+    "mildly negative": 1.1633046027992584,
+    "mildly positive": 1.058083986802634,
+    "moderately negative": 0.9795267630092077,
+    "strong positive": 3.6743360964822376,
+    "strong negative": 3.610798116550794
+  }
+}

@@ -1,0 +1,30 @@
+FinGPT QLoRA Test Evaluation Summary
+============================================================
+
+[3class] (1406 examples)
+  Invalid predictions: 0
+  Accuracy:            0.9068
+  Macro precision:     0.8884
+  Macro recall:        0.9056
+  Macro F1:            0.8963
+  Weighted F1:         0.9074
+  Per-class:
+    negative               precision=0.8778 recall=0.8940 f1=0.8858 support=217
+    neutral                precision=0.9453 recall=0.9060 f1=0.9252 support=840
+    positive               precision=0.8421 recall=0.9169 f1=0.8779 support=349
+
+[7class] (1618 examples)
+  Invalid predictions: 0
+  Accuracy:            0.6143
+  Macro precision:     0.4375
+  Macro recall:        0.4393
+  Macro F1:            0.4352
+  Weighted F1:         0.6015
+  Per-class:
+    strong negative        precision=0.0000 recall=0.0000 f1=0.0000 support=21
+    moderately negative    precision=0.6647 recall=0.7744 f1=0.7154 support=297
+    mildly negative        precision=0.5316 recall=0.4787 f1=0.5037 support=211
+    neutral                precision=0.5157 recall=0.5867 f1=0.5489 support=196
+    mildly positive        precision=0.4080 recall=0.2784 f1=0.3310 support=255
+    moderately positive    precision=0.7199 recall=0.7666 f1=0.7425 support=617
+    strong positive        precision=0.2222 recall=0.1905 f1=0.2051 support=21
